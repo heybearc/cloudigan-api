@@ -1,58 +1,61 @@
 # Stripe-Datto Integration - Task State
 
-**Last updated:** 2026-11-17
+**Last updated:** 2026-11-30
 
 ## Current Task
-**Ship catalog/hosting email routing to LIVE** - READY
+**Checkout custom fields on main, not on STANDBY** - READY TO DEPLOY
 
 ### What I'm doing right now
-Product-catalog routing (`hosting` profile + Stripe product IDs) is on **STANDBY** (`0fa50f7`). LIVE is still BLUE without that fix. MCP deploy/switch bugs fixed in Cloudy-Work `706ce7b`. Next: `/ship cloudigan-api` then `/sync`.
+Wix checkout stores Business Name under the key `companylocation` and Business Location under `name`. `customFieldValue` in `webhook-handler.js` matches those labels and the documented keys `businessname` / `businesslocation`. That fix is local until this end-day commit. It is not on either node.
 
 ### Recent completions
-- ✅ **Product catalog + hosting profile** — `Windows Server Hosting - Internal` no longer RMM/Datto/welcome — STANDBY `0fa50f7` — Nov 16
-- ✅ **Stripe webhook** — enabled `invoice.payment_failed` on `api.cloudigan.net` endpoint — Nov 16
-- ✅ **MCP deployType restored** — Cloudy-Work `706ce7b`; STANDBY deploy via `npm ci` verified — Nov 16
-- ✅ **MCP HAProxy underscore** for `cloudigan_api_*` backends — Cloudy-Work `706ce7b`
-- ✅ **Datto orphan flagged** — site `84d6bf5d…` renamed `ZZZ-DELETE — Hosting miscreate (Renvis)` (0 devices; API cannot DELETE) — Nov 16
-- ✅ **v1.3.3** payment-failed routing shipped — Jul 4
+- ✅ **v1.3.4 LIVE** — catalog/hosting purchases skip RMM emails. LIVE GREEN `10.92.3.182`, commit was `a0d59e1`, then mail follow-up — Nov 17
+- ✅ **Mail via Cloudigan Mail** — `edebd54` on LIVE (noreply@ / notifications@, no Graph login). Process up since ~Nov 26 — Nov 25
+- ✅ **Checkout field labels** — handler matches Business Name / Business Location by label — Nov 30 (not deployed)
+- ✅ **v1.3.3** payment-failed routing — Jul 4
 
-### Integration Flow (Working on STANDBY)
+### Integration Flow (LIVE)
 ```
 checkout.session.completed → resolveProduct(catalog ID) → rmm | service | hosting | chapter-hub
 invoice.payment_failed     → skip chapter-hub → Cloudigan payment-failed email
+outbound mail              → Cloudigan Mail (LIVE at edebd54)
 ```
 
 ## Next Steps
 
 ### Immediate
-1. **`/ship cloudigan-api`** — bump (likely 1.3.4), release notes, switch LIVE to GREEN with catalog fix, then `/sync`
-2. **Datto UI** — delete site named `ZZZ-DELETE — Hosting miscreate (Renvis)` (UID `84d6bf5d-3f0d-43f5-9ae7-583be31913cf`)
+1. Deploy `main` to STANDBY (BLUE `10.92.3.181`). Last MCP deploy failed with `pm2 start` because `cloudigan-api` was already running. Restart must succeed before any traffic switch.
+2. Health-check STANDBY, then `/ship` when a real checkout should use the label matching.
+3. **Datto UI** — delete site `ZZZ-DELETE — Hosting miscreate (Renvis)` (UID `84d6bf5d-3f0d-43f5-9ae7-583be31913cf`)
 
 ### Optional
-- Confirm next hosting/service purchase gets catalog confirmation (not RMM welcome)
-- Confirm next payment failure email is Cloudigan-branded
+- Confirm the next hosting purchase gets a hosting confirmation
+- Confirm the next Wix checkout stores company and location from the swapped labels
 
 ## Deployment State
 | Role | Server | IP | Commit | Version |
 |------|--------|-----|--------|---------|
-| **LIVE** | BLUE (CT181) | 10.92.3.181 | pre-catalog (v1.3.3) | 1.3.3 |
-| **STANDBY** | GREEN (CT182) | 10.92.3.182 | `0fa50f7` | 1.3.3 + catalog |
+| **LIVE** | GREEN (CT182) | 10.92.3.182 | `edebd54` | 1.3.4 + Cloudigan Mail |
+| **STANDBY** | BLUE (CT181) | 10.92.3.181 | `a0d59e1` | 1.3.4 (no Cloudigan Mail) |
 
-HAProxy: `use_backend cloudigan_api_blue if is_cloudigan_api`
+HAProxy: GREEN is LIVE (`cloudigan_api_green`). Last switch 2026-11-25. Both health checks return `version: 1.3.4`.
+
+`main` is ahead of both nodes by the Windsurf/submodule chore (`43e2257`) and the checkout-field commit from this end-day.
 
 ## Known Issues
-- **LIVE lagging STANDBY** — catalog/hosting fix not released yet
+- **STANDBY is behind LIVE** — BLUE is still `a0d59e1` and would send mail the old way if it became LIVE
+- **MCP node-service restart** — 2026-11-25 deploy to GREEN failed: `pm2 start webhook-handler.js --name cloudigan-api` exited because the script was already launched. Do not switch traffic after a deploy that stops at that step
 - **Datto site delete** — API has no DELETE site; finish purge in Datto UI
 
 ## Exact Next Command
 ```
-/ship cloudigan-api
+deploy_to_standby cloudigan-api
 ```
-Then after LIVE healthy: `/sync`
+Confirm STANDBY health and commit, then ship only if that restart succeeded.
 
 ## Success Criteria
-- [x] Catalog routing on STANDBY
-- [x] Stripe `invoice.payment_failed` enabled
-- [x] MCP node-service deploy verified
-- [ ] Catalog fix LIVE (ship)
+- [x] Catalog routing LIVE (v1.3.4)
+- [x] Cloudigan Mail path on LIVE
+- [ ] Checkout label matching on STANDBY, then LIVE
+- [ ] STANDBY caught up to LIVE mail path
 - [ ] Datto ZZZ-DELETE site removed in UI

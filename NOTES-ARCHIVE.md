@@ -26,3 +26,33 @@ Promoted entries from `NOTES-TODAY.md` on /end-day.
 ### Links
 - cloudigan-api release: https://github.com/heybearc/cloudigan-api/releases/tag/v1.3.3
 - chapter-hub release: https://github.com/heybearc/chapter-hub/releases/tag/v0.29.2
+
+## 2026-11-30
+
+_Rolled from NOTES-TODAY.md_
+
+---
+date: 2026-11-30
+purpose: Scratchpad for today's discoveries (promote on /end-day)
+---
+
+## Today
+
+### Focus
+- Close the day after v1.3.4 and the Cloudigan Mail follow-up
+
+### Discoveries / Notes
+- LIVE is GREEN `edebd54` (Cloudigan Mail). Health 1.3.4, process up for about four days.
+- STANDBY is BLUE `a0d59e1` and does not have the mail change.
+- Last MCP deploy (2026-11-25, then-standby GREEN) failed: `pm2 start` refused because cloudigan-api was already launched.
+- Wix checkout labels Business Name as `companylocation` and Business Location as `name`. Handler matches label or key. Not deployed.
+
+### Decisions to Promote
+- None. Catalog-by-product-id and Cloudigan Mail are already on LIVE.
+
+### Blockers / Risks
+- Do not switch traffic until STANDBY has restarted on `main`
+
+### Links / Commands
+- Next: `deploy_to_standby cloudigan-api`, then confirm commit and health
+- Datto UID: 84d6bf5d-3f0d-43f5-9ae7-583be31913cf
