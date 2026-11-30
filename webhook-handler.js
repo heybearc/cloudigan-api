@@ -173,6 +173,20 @@ async function getAgentDownloadLink(siteUid, requestLogger) {
 }
 
 /**
+ * Read a Checkout custom field by key, then by its visible label.
+ * Label matching covers the live pricing checkout, which stores
+ * "Business Name" under the key `companylocation`.
+ */
+function customFieldValue(session, { keys = [], labels = [] }) {
+  const fields = session.custom_fields || [];
+  const byKey = fields.find((field) => keys.includes(field.key) && field.text?.value);
+  if (byKey) return byKey.text.value.trim();
+  const wanted = new Set(labels.map((label) => label.toLowerCase()));
+  const byLabel = fields.find((field) => wanted.has((field.label?.custom || '').toLowerCase()) && field.text?.value);
+  return byLabel ? byLabel.text.value.trim() : '';
+}
+
+/**
  * Stripe Webhook Handler with enhanced error handling
  */
 app.post('/webhook/stripe', 
@@ -232,17 +246,18 @@ app.post('/webhook/stripe',
 
       try {
         await trackAsyncOperation('webhook_processing', async () => {
-          // Extract customer data from Stripe session
-          // For business products: use custom_fields company name
-          // For personal products: use customer_details.name
-          
-          // Extract business name and location from Stripe custom fields
-          // Field keys: 'businessname' and 'businesslocation' (Stripe converts to lowercase, no spaces)
-          const businessNameField = session.custom_fields?.find(f => f.key === 'businessname');
-          const businessLocationField = session.custom_fields?.find(f => f.key === 'businesslocation');
-          
-          const companyName = businessNameField?.text?.value || session.metadata?.company_name;
-          const businessLocation = businessLocationField?.text?.value || '';
+          // Business name and location come from Checkout custom fields.
+          // The handler accepts the keys this API documents (`businessname`,
+          // `businesslocation`) and the labels on the live Wix checkout, whose
+          // keys are swapped (`companylocation` is labeled Business Name).
+          const companyName = customFieldValue(session, {
+            keys: ['businessname'],
+            labels: ['business name'],
+          }) || session.metadata?.company_name;
+          const businessLocation = customFieldValue(session, {
+            keys: ['businesslocation'],
+            labels: ['business location'],
+          });
           const customerName = session.customer_details.name;
           
           // Fetch full session with expanded line items to get product details and quantity
