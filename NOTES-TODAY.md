@@ -1,6 +1,6 @@
 ---
-date: 2026-11-30
-purpose: Scratchpad for today's discoveries (promote on /end-day)
+date: 2026-12-06
+purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today

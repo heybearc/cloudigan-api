@@ -1,22 +1,22 @@
 # Cloudigan API Plan
 
-**Last updated:** 2026-11-30  
+**Last updated:** 2026-12-06  
 **Current phase:** Phase 3 — Multi-Product Operations  
-**Status:** v1.3.4 and Cloudigan Mail are on LIVE (GREEN). STANDBY (BLUE) is still the v1.3.4 release commit. Checkout label matching is on `main` only.
+**Status:** LIVE is BLUE at v1.3.4 (`a0d59e1`). Cloudigan Mail is on STANDBY GREEN only. Checkout label matching is on `main` and not deployed.
 
 ---
 
 ## Current Phase
 
 ### Active Work
-- [ ] **Deploy `main` to STANDBY** — checkout label matching plus the Cloudigan Mail commit. Confirm PM2 actually restarts.
+- [ ] **Deploy `main` to STANDBY (GREEN)** — mail path plus checkout labels. Confirm PM2 restarts.
+- [ ] **Ship** so LIVE is no longer the pre-mail commit
 - [ ] **Delete Datto orphan** in UI (`ZZZ-DELETE — Hosting miscreate (Renvis)`)
-- [ ] **Validate** next Wix checkout company/location and the next hosting confirmation on LIVE
 
 ### Recently Completed
-- ✅ **v1.3.4** catalog + hosting profile on LIVE — 2026-11-17
-- ✅ **Cloudigan Mail** for customer and ops mail (`edebd54`) on LIVE — 2026-11-25
-- ✅ **Checkout custom fields** read by key or visible label — 2026-11-30 (not deployed)
+- ✅ **Checkout custom fields** read by key or visible label — `be61db1` on `main`, not deployed — 2026-11-30
+- ✅ **Cloudigan Mail** for customer and ops mail (`edebd54`) — on STANDBY only — 2026-11-25
+- ✅ **v1.3.4** catalog + hosting profile released — 2026-11-17
 - ✅ **Stripe** `invoice.payment_failed` enabled — 2026-11-16
 - ✅ **v1.3.3** payment-failed handler — 2026-07-04
 
@@ -43,7 +43,8 @@
 
 | Issue | Impact | Workaround |
 |-------|--------|------------|
-| STANDBY at `a0d59e1` | Failover would skip Cloudigan Mail | Deploy `main` to BLUE before any switch |
+| undeployed work on branch main | LIVE ignores swapped Wix checkout labels | Deploy `main`, then ship |
+| LIVE at `a0d59e1` | Production mail is not Cloudigan Mail | STANDBY GREEN has `edebd54`; deploy `main` before switch |
 | `pm2 start` when already online | Deploy reports failure after git pull | Confirm the process is online and on the expected commit |
 | Datto API cannot delete sites | Orphan remains until UI delete | Renamed ZZZ-DELETE |
 
@@ -58,6 +59,6 @@
 
 ## Infrastructure
 
-- **LIVE:** GREEN CT182 — `edebd54` (v1.3.4 + Cloudigan Mail)
-- **STANDBY:** BLUE CT181 — `a0d59e1` (v1.3.4)
-- **Public:** https://api.cloudigan.net
+- **LIVE:** BLUE CT181 — `a0d59e1` (v1.3.4)
+- **STANDBY:** GREEN CT182 — `edebd54` (v1.3.4 + Cloudigan Mail)
+- **Public:** https://api.cloudigan.net (`cloudigan-api-blue`)
