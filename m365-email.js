@@ -9,7 +9,7 @@ const { SUPPORT_EMAIL, NO_REPLY_NOTE } = require('./lib/email-constants');
 const M365_CONFIG = {
   fromEmail: process.env.M365_FROM_EMAIL || 'noreply@cloudigan.com',
   fromName: 'Cloudigan Support',
-  replyTo: 'support@cloudigan.com'
+  replyTo: SUPPORT_EMAIL
 };
 
 let mailer = null;
