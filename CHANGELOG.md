@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.5] - 2026-12-17
+
+### Changed
+- Customer support mail and the Reply-To header use `help@cloudigan.com` so replies reach the helpdesk.
+
+---
+
 ## [1.3.4] - 2026-11-17
 
 ### Added
