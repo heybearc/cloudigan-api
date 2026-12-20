@@ -1,55 +1,54 @@
 # Stripe-Datto Integration - Task State
 
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-20
 
 ## Current Task
-**Checkout labels and Cloudigan Mail are not on LIVE** - READY TO DEPLOY
+**Checkout confirmation download lookup** - BUILT, NOT COMMITTED, NOT DEPLOYED
 
 ### What I'm doing right now
-`main` (`6797409`, checkout fix `be61db1`) is pushed and not deployed. LIVE is BLUE at `a0d59e1` (v1.3.4, old mail path). STANDBY is GREEN at `edebd54` (Cloudigan Mail, no checkout-label fix).
+Uncommitted work adds `GET /api/downloads/:sessionId`. After an RMM checkout the webhook saves the customer name and Datto Windows/Mac/Linux links on the Stripe subscription. Confirmation pages are meant to poll that lookup. LIVE is v1.3.5 on BLUE (`ac511ec`) and returns 404 for `/api/downloads/cs_test`. A paid checkout was not run. Do not treat confirmation-page installer buttons as live until this API is committed, deployed, and shipped.
 
 ### Recent completions
-- ✅ **Checkout field labels** — `be61db1` on `main`, not deployed — Nov 30
-- ✅ **Mail via Cloudigan Mail** — `edebd54` on STANDBY GREEN only — Nov 25
-- ✅ **v1.3.4 LIVE** — catalog/hosting purchases skip RMM emails — Nov 17
-- ✅ **v1.3.3** payment-failed routing — Jul 4
+- ✅ **v1.3.5 LIVE** — support mail reaches the helpdesk. Both nodes `ac511ec` — Dec 17
+- ✅ **Checkout field labels** — `be61db1`, included in v1.3.5 — Nov 30
+- ✅ **Mail via Cloudigan Mail** — `edebd54`, included in v1.3.5 — Nov 25
 
-### Integration Flow (LIVE at a0d59e1)
+### Integration Flow (LIVE at ac511ec)
 ```
 checkout.session.completed → resolveProduct(catalog ID) → rmm | service | hosting | chapter-hub
 invoice.payment_failed     → skip chapter-hub → Cloudigan payment-failed email
-outbound mail              → pre-Cloudigan-Mail path (Graph mailer still on this commit)
+outbound mail              → Cloudigan Mail; support address help@cloudigan.com
 ```
 
 ## Next Steps
 
 ### Immediate
-1. `deploy_to_standby` for `cloudigan-api` (GREEN `10.92.3.182`). The 2026-11-25 deploy failed because `pm2 start` refused an already-running `cloudigan-api`. Confirm the restart and commit `6797409` before any switch.
-2. `/ship` so LIVE gets Cloudigan Mail and checkout label matching.
-3. **Datto UI** — delete site `ZZZ-DELETE — Hosting miscreate (Renvis)` (UID `84d6bf5d-3f0d-43f5-9ae7-583be31913cf`)
+1. Commit and push the download lookup (`webhook-handler.js`, `lib/download-store.js`, related files). Leave the working tree as the only copy until then.
+2. `deploy_to_standby` for `cloudigan-api` (GREEN `10.92.3.182`). Confirm GREEN is healthy and serves `/api/downloads/:sessionId`.
+3. Ship only after that STANDBY check. A paid checkout is still untested.
 
 ## Deployment State
 | Role | Server | IP | Commit | Version |
 |------|--------|-----|--------|---------|
-| **LIVE** | BLUE (CT181) | 10.92.3.181 | `a0d59e1` | 1.3.4 |
-| **STANDBY** | GREEN (CT182) | 10.92.3.182 | `edebd54` | 1.3.4 + Cloudigan Mail |
+| **LIVE** | BLUE (CT181) | 10.92.3.181 | `ac511ec` | 1.3.5 |
+| **STANDBY** | GREEN (CT182) | 10.92.3.182 | `ac511ec` | 1.3.5 |
 
-Public health hostname is `cloudigan-api-blue`. HAProxy backend is blue. MCP `lastSwitch` is still 2026-11-25; the public hostname changed from green (Nov 30) to blue (Dec 6).
+Public health hostname is `cloudigan-api-blue`. Last switch 2026-12-17. Last STANDBY deploy succeeded.
 
 ## Known Issues
-- **undeployed work on branch main** — checkout label matching `be61db1` (HEAD `6797409` includes a submodule sync only)
-- **LIVE is behind STANDBY** — BLUE `a0d59e1` does not send through Cloudigan Mail; GREEN `edebd54` does
-- **MCP node-service restart** — `pm2 start webhook-handler.js --name cloudigan-api` fails when the process is already online. Do not switch traffic after a deploy that stops there
-- **Datto site delete** — API has no DELETE site; finish purge in Datto UI
+- **undeployed work on branch main** — download lookup is uncommitted and not on either node. LIVE `/api/downloads/cs_test` returns 404
+- **Datto site delete** — API has no DELETE site; `ZZZ-DELETE — Hosting miscreate (Renvis)` (UID `84d6bf5d-3f0d-43f5-9ae7-583be31913cf`) still needs a UI delete unless it was removed outside this repo
 
 ## Exact Next Command
 ```
-deploy_to_standby cloudigan-api
+git add CHANGELOG.md lib/product-profiles.js webhook-handler.js wix-mcp-integration.js lib/download-store.js scripts/test-download-store.js
 ```
-Confirm STANDBY is `6797409` and healthy, then ship.
+Commit and push, then `deploy_to_standby cloudigan-api`. Do not ship until STANDBY serves the download route.
 
 ## Success Criteria
 - [x] Catalog routing released (v1.3.4)
-- [ ] Cloudigan Mail on LIVE
-- [ ] Checkout label matching on STANDBY, then LIVE
-- [ ] Datto ZZZ-DELETE site removed in UI
+- [x] Cloudigan Mail on LIVE
+- [x] Checkout label matching on LIVE
+- [x] v1.3.5 support mail on LIVE
+- [ ] Download lookup committed, on STANDBY, then LIVE
+- [ ] Paid checkout download buttons verified

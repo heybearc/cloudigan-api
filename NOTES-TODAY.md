@@ -1,26 +1,25 @@
 ---
-date: 2026-12-06
+date: 2026-12-20
 purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today
 
 ### Focus
-- Checkpoint. No new product change.
+- Checkpoint. Download lookup is built locally and not released.
 
 ### Discoveries / Notes
-- Public health is `cloudigan-api-blue`. LIVE BLUE `10.92.3.181` is `a0d59e1`.
-- STANDBY GREEN `10.92.3.182` is `edebd54` (Cloudigan Mail).
-- `main` is `fd44278`. Checkout labels are `be61db1`, pushed, on neither node.
-- MCP `lastSwitch` is still 2026-11-25. Hostname was green on Nov 30 and blue today.
+- LIVE and STANDBY are both `ac511ec`, v1.3.5. Public hostname is `cloudigan-api-blue`.
+- LIVE `GET /api/downloads/cs_test` returns 404.
+- Uncommitted files: `webhook-handler.js`, `lib/download-store.js`, `wix-mcp-integration.js`, `lib/product-profiles.js`, `CHANGELOG.md`, `scripts/test-download-store.js`.
 
 ### Decisions to Promote
 - None.
 
 ### Blockers / Risks
-- `pm2 start` fails when `cloudigan-api` is already running. Do not switch after a deploy that stops there.
-- LIVE is the older commit. A switch without a new deploy would make GREEN (`edebd54`) live, still without checkout labels.
+- Confirmation-page installer buttons must not be treated as live until the lookup is on STANDBY and shipped.
+- A paid checkout was not run.
 
 ### Links / Commands
-- Next: `deploy_to_standby cloudigan-api`, confirm the new commit, then ship.
+- Next: commit and push the lookup, then `deploy_to_standby cloudigan-api`.
 - Datto UID: 84d6bf5d-3f0d-43f5-9ae7-583be31913cf
