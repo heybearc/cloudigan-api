@@ -10,10 +10,12 @@ RMM subscriptions still create a Datto site and send the agent download email. H
 
 1. Customer completes checkout on Stripe pricing table
 2. Stripe sends `checkout.session.completed` webhook
-3. Webhook handler creates a site in Datto RMM
-4. Handler retrieves agent download link
-5. Link is stored in Stripe customer metadata
-6. Customer is redirected to confirmation page with download link
+3. Webhook handler creates a Datto RMM site, or reuses the customer's existing site when they already have one
+4. Installer links are saved on the Stripe subscription
+5. The confirmation page reads those links from `GET /api/downloads/:sessionId`
+6. If the customer later raises the device count, Stripe sends `customer.subscription.updated` and the same installer links are emailed again
+
+The Stripe webhook at `https://api.cloudigan.net/webhook/stripe` must send `checkout.session.completed`, `invoice.payment_failed`, and `customer.subscription.updated`.
 
 ## Setup Instructions
 
@@ -48,7 +50,7 @@ npm install
 1. Go to https://dashboard.stripe.com/webhooks
 2. Click "Add endpoint"
 3. Enter your webhook URL: `https://yourdomain.com/webhook/stripe`
-4. Select event: `checkout.session.completed`
+4. Select events: `checkout.session.completed`, `invoice.payment_failed`, and `customer.subscription.updated`
 5. Copy the webhook signing secret to your `.env` file
 
 ### 5. Update Stripe Pricing Table
