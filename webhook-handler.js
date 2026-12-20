@@ -31,6 +31,19 @@ const dattoAuth = require('./datto-auth');
 const { generateDownloadLinks } = require('./download-links');
 const { insertCustomerDownload } = require('./wix-cms');
 const {
+  isCheckoutSessionId,
+  saveDownloadRecord,
+  readDownloadRecord,
+  findExistingRmmSite,
+  customerIdFrom,
+  recordFromMetadata,
+} = require('./lib/download-store');
+const {
+  findDattoSiteByEmail,
+  quantityIncreased,
+  subscriptionQuantity,
+} = require('./lib/existing-rmm-site');
+const {
   sendWelcomeEmail,
   sendChapterHubConfirmationEmail,
   sendServiceConfirmationEmail,
@@ -316,9 +329,11 @@ app.post('/webhook/stripe',
 
           const processingResults = {
             dattoSiteCreated: false,
+            existingSiteReused: false,
             downloadLinksGenerated: false,
             welcomeEmailSent: false,
             wixCmsCreated: false,
+            downloadRecordSaved: false,
             wixConfigured: !!(process.env.WIX_API_KEY && process.env.WIX_SITE_ID),
             serviceConfirmationSent: false,
             chapterHubConfirmationSent: false,
@@ -360,30 +375,96 @@ app.post('/webhook/stripe',
           let downloadLinks = null;
           
           if (customerData.isRmmProduct) {
-            // Create site in Datto RMM
-            const dattoStartTime = Date.now();
-            dattoSite = await createDattoSite(customerData, requestLogger);
-            const dattoDuration = (Date.now() - dattoStartTime) / 1000;
-            
-            recordSignupFlowStage('datto_site_creation', 'success', customerData.isBusinessProduct ? 'business' : 'personal', dattoDuration);
-            
-            requestLogger.info('Datto site created', {
-              siteUid: dattoSite.uid,
-              email: customerData.email
-            });
+            const currentSubscriptionId = customerIdFrom(session.subscription) || session.subscription || '';
+            let existing = null;
+            if (currentSubscriptionId) {
+              const currentSubscription = await stripe.subscriptions.retrieve(currentSubscriptionId);
+              const currentRecord = recordFromMetadata(currentSubscription.metadata || {});
+              if (currentRecord) {
+                existing = {
+                  subscriptionId: currentSubscriptionId,
+                  siteUid: currentRecord.siteUid,
+                  siteId: currentRecord.siteId,
+                  record: currentRecord,
+                };
+              }
+            }
+            if (!existing) {
+              existing = await findExistingRmmSite(
+                stripe,
+                customerData.customerId,
+                typeof currentSubscriptionId === 'string' ? currentSubscriptionId : '',
+              );
+            }
+            if (!existing) {
+              try {
+                existing = await findDattoSiteByEmail(customerData.email);
+              } catch (error) {
+                requestLogger.warn('Datto site lookup failed', { error: error.message });
+              }
+            }
 
-            // Generate all platform download links
-            downloadLinks = generateDownloadLinks(dattoSite.id, dattoSite.uid);
-            processingResults.dattoSiteCreated = true;
-            processingResults.downloadLinksGenerated = true;
-            
-            requestLogger.info('Download links generated', {
+            if (existing?.record) {
+              dattoSite = {
+                uid: existing.siteUid || existing.record.siteUid,
+                id: existing.siteId || existing.record.siteId || null,
+              };
+              downloadLinks = {
+                windows: existing.record.windows,
+                mac: existing.record.mac,
+                linux: existing.record.linux,
+              };
+              processingResults.existingSiteReused = true;
+              processingResults.downloadLinksGenerated = true;
+              recordSignupFlowStage('datto_site_creation', 'skipped', customerData.isBusinessProduct ? 'business' : 'personal');
+              requestLogger.info('Reusing existing Datto site for returning RMM customer', {
+                siteUid: dattoSite.uid,
+                email: customerData.email,
+                previousSubscriptionId: existing.subscriptionId || null,
+              });
+            } else {
+              // Create site in Datto RMM
+              const dattoStartTime = Date.now();
+              dattoSite = await createDattoSite(customerData, requestLogger);
+              const dattoDuration = (Date.now() - dattoStartTime) / 1000;
+
+              recordSignupFlowStage('datto_site_creation', 'success', customerData.isBusinessProduct ? 'business' : 'personal', dattoDuration);
+
+              requestLogger.info('Datto site created', {
+                siteUid: dattoSite.uid,
+                email: customerData.email
+              });
+
+              downloadLinks = generateDownloadLinks(dattoSite.id, dattoSite.uid);
+              processingResults.dattoSiteCreated = true;
+              processingResults.downloadLinksGenerated = true;
+            }
+
+            requestLogger.info('Download links ready', {
               siteUid: dattoSite.uid,
               siteId: dattoSite.id,
+              reused: processingResults.existingSiteReused,
               windows: downloadLinks.windows,
               mac: downloadLinks.mac,
               linux: downloadLinks.linux
             });
+
+            try {
+              await saveDownloadRecord(stripe, session, {
+                customerName: customerData.displayName || customerData.email,
+                windows: downloadLinks.windows,
+                mac: downloadLinks.mac,
+                linux: downloadLinks.linux,
+                siteUid: dattoSite.uid,
+                siteId: dattoSite.id,
+              });
+              processingResults.downloadRecordSaved = true;
+              requestLogger.info('Download record saved for confirmation page', {
+                sessionId: session.id,
+              });
+            } catch (error) {
+              requestLogger.warn('Download record save failed (non-critical)', { error: error.message });
+            }
           } else {
             requestLogger.info('Non-RMM product - skipping Datto site creation', {
               profileId: customerData.profileId,
@@ -529,10 +610,13 @@ app.post('/webhook/stripe',
           }
 
           // Download links are stored in:
-          // 1. Wix CMS CustomerDownloads collection (for checkout confirmation page)
-          // 2. Welcome email sent to customer
-          // No need to store in Stripe metadata - not used anywhere
-          requestLogger.info('Download data stored in Wix CMS and sent via email');
+          // 1. Stripe subscription metadata (for the Vercel confirmation page)
+          // 2. Wix CMS CustomerDownloads collection (legacy fallback)
+          // 3. Welcome email sent to customer
+          requestLogger.info('Download data stored for confirmation page and email', {
+            downloadRecordSaved: processingResults.downloadRecordSaved,
+            wixCmsCreated: processingResults.wixCmsCreated,
+          });
 
           const duration = (Date.now() - startTime) / 1000;
           recordWebhook(event.type, 'success', duration);
@@ -694,6 +778,120 @@ app.post('/webhook/stripe',
           correlationId: req.correlationId,
         });
       }
+    } else if (event.type === 'customer.subscription.updated') {
+      const subscription = event.data.object;
+
+      try {
+        await trackAsyncOperation('webhook_processing', async () => {
+          if (!quantityIncreased(event)) {
+            requestLogger.info('Subscription update did not increase device quantity', {
+              subscriptionId: subscription.id,
+            });
+            return res.json({ received: true, skipped: 'quantity_unchanged' });
+          }
+
+          const fullSubscription = await stripe.subscriptions.retrieve(subscription.id, {
+            expand: ['items.data.price.product', 'customer'],
+          });
+          const product = fullSubscription.items?.data?.[0]?.price?.product;
+          const productName = typeof product === 'object' && product ? product.name || '' : '';
+          const productId = typeof product === 'object' && product ? product.id || '' : '';
+          const resolved = resolveProduct(productName, productId, typeof product === 'object' ? product.description || '' : '');
+          if (!isRmmProfile(resolved.profileId)) {
+            requestLogger.info('Subscription quantity change is not an RMM product', {
+              subscriptionId: subscription.id,
+              profileId: resolved.profileId,
+            });
+            return res.json({ received: true, skipped: 'not_rmm' });
+          }
+
+          const record = recordFromMetadata(fullSubscription.metadata || {});
+          const customer = typeof fullSubscription.customer === 'object' && fullSubscription.customer
+            ? fullSubscription.customer
+            : await stripe.customers.retrieve(fullSubscription.customer);
+
+          if (!record) {
+            requestLogger.warn('RMM quantity increased but subscription has no saved Datto site', {
+              subscriptionId: subscription.id,
+            });
+            await alerter.alertCritical(new Error('RMM device count increased without a saved Datto site'), {
+              correlationId: req.correlationId,
+              operation: 'subscription_quantity',
+              subscriptionId: subscription.id,
+              hostname: os.hostname(),
+            });
+            return res.json({ received: true, skipped: 'no_saved_site' });
+          }
+
+          const deviceQuantity = subscriptionQuantity(fullSubscription);
+          if (customer?.email && process.env.M365_CLIENT_ID) {
+            await sendWelcomeEmail({
+              customerEmail: customer.email,
+              customerName: record.customerName || customer.name || customer.email,
+              companyName: customer.metadata?.company_name || '',
+              isBusinessProduct: isBusinessProductName(resolved.productName),
+              productName: resolved.productName,
+              downloadLinks: {
+                windows: record.windows,
+                mac: record.mac,
+                linux: record.linux,
+              },
+              siteUid: record.siteUid,
+              deviceQuantity,
+            });
+          }
+
+          await sendPurchaseNotification({
+            profileId: 'rmm',
+            customerEmail: customer?.email || '',
+            customerName: record.customerName || customer?.name || '',
+            companyName: customer?.metadata?.company_name || '',
+            isBusinessProduct: isBusinessProductName(resolved.productName),
+            productName: resolved.productName,
+            deviceQuantity,
+            siteUid: record.siteUid,
+            sessionId: subscription.id,
+            amountTotal: null,
+            currency: fullSubscription.currency,
+            actions: buildAdminActionSummary('rmm', {
+              existingSiteReused: true,
+              downloadLinksGenerated: true,
+              welcomeEmailSent: Boolean(customer?.email),
+            }),
+            serverLabel: process.env.NOTIFICATION_SERVER_LABEL || os.hostname(),
+          });
+
+          const duration = (Date.now() - startTime) / 1000;
+          recordWebhook(event.type, 'success', duration);
+          requestLogger.info('RMM device count increased on existing site', {
+            subscriptionId: subscription.id,
+            siteUid: record.siteUid,
+            deviceQuantity,
+          });
+          res.json({ received: true, siteUid: record.siteUid, deviceQuantity });
+        });
+      } catch (error) {
+        const duration = (Date.now() - startTime) / 1000;
+        recordWebhook(event.type, 'error', duration);
+        recordError('webhook_processing', event.type);
+        logError(requestLogger, error, {
+          operation: 'subscriptionQuantityUpdate',
+          eventType: event.type,
+          subscriptionId: subscription.id,
+        });
+        await alerter.alertCritical(error, {
+          correlationId: req.correlationId,
+          operation: 'webhook_processing',
+          eventType: event.type,
+          subscriptionId: subscription.id,
+          hostname: os.hostname(),
+        });
+        res.status(200).json({
+          received: true,
+          error: error.message,
+          correlationId: req.correlationId,
+        });
+      }
     } else {
       // Other event types
       const duration = (Date.now() - startTime) / 1000;
@@ -743,6 +941,54 @@ app.get('/api/agent-download/:customerId', correlationMiddleware, async (req, re
   }
 });
 
+/**
+ * Confirmation-page lookup. The session ID is the unguessable key from Stripe.
+ */
+app.get('/api/downloads/:sessionId', correlationMiddleware, async (req, res) => {
+  const requestLogger = req.logger;
+  const sessionId = req.params.sessionId;
+
+  if (!isCheckoutSessionId(sessionId)) {
+    return res.status(400).json({
+      error: 'Invalid checkout session',
+      correlationId: req.correlationId,
+    });
+  }
+
+  try {
+    const record = await readDownloadRecord(stripe, sessionId);
+    if (!record) {
+      requestLogger.info('Download record not ready', { sessionId });
+      return res.status(404).json({
+        error: 'Download links are not ready',
+        correlationId: req.correlationId,
+      });
+    }
+
+    requestLogger.info('Download record retrieved', { sessionId });
+    res.json({
+      customerName: record.customerName,
+      windows: record.windows,
+      mac: record.mac,
+      linux: record.linux,
+      correlationId: req.correlationId,
+    });
+  } catch (error) {
+    recordError('api', 'get_download_record');
+    logError(requestLogger, error, {
+      operation: 'getDownloadRecord',
+      sessionId,
+    });
+
+    const missing = error?.statusCode === 404 || error?.code === 'resource_missing';
+    res.status(missing ? 404 : 500).json(
+      missing
+        ? { error: 'Download links are not ready', correlationId: req.correlationId }
+        : formatErrorResponse(error),
+    );
+  }
+});
+
 // Prometheus metrics endpoint
 app.get('/metrics', metricsHandler);
 
@@ -771,6 +1017,7 @@ app.get('/', (req, res) => {
     endpoints: {
       webhook: '/webhook/stripe',
       agentDownload: '/api/agent-download/:customerId',
+      downloads: '/api/downloads/:sessionId',
       health: '/health',
       metrics: '/metrics'
     }

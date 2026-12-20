@@ -66,6 +66,42 @@ async function insertCustomerDownload(data) {
   }
 }
 
+/**
+ * Find a CustomerDownloads row by Stripe Checkout Session ID.
+ */
+async function findCustomerDownload(sessionId) {
+  if (!WIX_CONFIG.siteId || !WIX_CONFIG.apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await axios.post(
+      'https://www.wixapis.com/wix-data/v2/items/query',
+      {
+        dataCollectionId: WIX_CONFIG.collectionId,
+        query: {
+          filter: { sessionId },
+          paging: { limit: 1 },
+        },
+      },
+      {
+        headers: {
+          Authorization: WIX_CONFIG.apiKey,
+          'wix-site-id': WIX_CONFIG.siteId,
+          'Content-Type': 'application/json',
+        },
+      },
+    );
+
+    return response.data?.dataItems?.[0] || null;
+  } catch (error) {
+    const errorDetails = error.response?.data || error.message;
+    console.error('Wix CMS query failed:', JSON.stringify(errorDetails, null, 2));
+    return null;
+  }
+}
+
 module.exports = {
-  insertCustomerDownload
+  insertCustomerDownload,
+  findCustomerDownload,
 };

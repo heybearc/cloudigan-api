@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Checkout confirmation lookup at `GET /api/downloads/:sessionId`, backed by Stripe subscription metadata and the legacy Wix CMS record.
+- `customer.subscription.updated` handling for RMM device-count changes. A higher quantity reuses the existing Datto site and resends the same installer links.
+
+### Changed
+- A new RMM checkout for a customer who already has a saved Datto site reuses that site and copies the installer links onto the new subscription.
+
 ---
 
 ## [1.3.5] - 2026-12-17
