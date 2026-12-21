@@ -5,7 +5,8 @@
   "main": "webhook-handler.js",
   "scripts": {
     "start": "node webhook-handler.js",
-    "dev": "nodemon webhook-handler.js"
+    "dev": "nodemon webhook-handler.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "axios": "^1.13.6",

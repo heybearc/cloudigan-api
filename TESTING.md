@@ -2,36 +2,37 @@
 
 **Application:** Cloudigan API (Stripe-Datto Webhook)  
 **Type:** API-only service (no UI)  
-**Testing Approach:** Manual API testing + automated integration tests
+**Release runner:** qa-01 (D-075)  
+**Testing Approach:** `npm test` on qa-01 against STANDBY, plus optional manual webhook checks
 
 ---
 
 ## Testing Philosophy
 
-**Cloudigan API is different from web apps:**
-- ❌ No UI to test with Playwright
-- ❌ No qa-01 container needed
-- ✅ API endpoint testing
-- ✅ Webhook event testing
-- ✅ Integration testing (Stripe → Datto → Email)
+Cloudigan API has no browser UI, so Playwright is the wrong tool. Release tests still run on qa-01 (D-075). Health checks alone do not pass the gate.
 
-**Testing happens on the containers themselves**, not on qa-01.
+```bash
+ssh qa-01 '/opt/tests/run-qa.sh cloudigan-api'
+```
+
+`npm test` covers health, the public endpoint list, Stripe signature rejection, download-id validation, and the download-store helpers. It does not create Datto sites or send customer mail.
+
+```bash
+STANDBY_URL=https://green.api.cloudigan.net npm test
+```
+
+Use the current STANDBY address from MCP. Do not hard-code LIVE.
+
+Manual Stripe → Datto → Email checks in this file remain a supplement.
 
 ---
 
 ## Test Environments
 
-### STANDBY (GREEN - CT182)
-- **Purpose:** Pre-release testing
-- **IP:** 10.92.3.182
-- **Access:** `ssh root@10.92.3.182`
-- **Test before:** Traffic switch (/release)
+Resolve LIVE/STANDBY with MCP `get_deployment_status(app: "cloudigan-api")`. Do not assume color from this file.
 
-### LIVE (BLUE - CT181)
-- **Purpose:** Production validation
-- **IP:** 10.92.3.181
-- **Access:** `ssh root@10.92.3.181`
-- **Test after:** Traffic switch (smoke tests only)
+- **STANDBY:** pre-release `npm test` on qa-01
+- **LIVE:** post-release health smoke only
 
 ---
 
@@ -132,14 +133,14 @@ ssh root@[new-live-ip] 'journalctl -u cloudigan-api -f'
    - Error handling and retries
    - Rate limiting
 
-**Test Framework:** Jest or Mocha  
+**Test Framework:** Node.js test runner  
 **Run Command:** `npm test`
 
 ### Automated Test Execution
 
-**On STANDBY before release:**
+**On qa-01 against STANDBY before release:**
 ```bash
-ssh root@10.92.3.182 'cd /opt/cloudigan-api && npm test'
+ssh qa-01 '/opt/tests/run-qa.sh cloudigan-api'
 ```
 
 **CI/CD Integration (future):**
@@ -370,9 +371,8 @@ node datto-auth.js
 
 **Cloudigan API testing is different:**
 - ✅ API endpoint testing (not UI testing)
-- ✅ Manual checklist + automated script
-- ✅ Tests run on containers (not qa-01)
-- ✅ Integration testing (Stripe → Datto → Email)
+- ✅ `npm test` on qa-01 against STANDBY (D-075)
+- ✅ Manual webhook checks supplement the suite
 - ✅ Pre-release on STANDBY, smoke tests on LIVE
 
 **Key principle:** Test the API integration flow, not the UI.
