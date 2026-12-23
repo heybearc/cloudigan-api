@@ -9,10 +9,10 @@
 
 ## Testing Philosophy
 
-Cloudigan API has no browser UI, so Playwright is the wrong tool. Release tests still run on qa-01 (D-075). Health checks alone do not pass the gate.
+Cloudigan API has no browser UI, so Playwright is the wrong tool. Release tests still run on qa-01 (D-075). Health checks alone do not pass the gate. The `npm test` suite is small, so the complete run is the gate (D-076).
 
 ```bash
-ssh qa-01 '/opt/tests/run-qa.sh cloudigan-api'
+ssh qa-01 '/opt/tests/shared/run-standby-gate.sh cloudigan-api'
 ```
 
 `npm test` covers health, the public endpoint list, Stripe signature rejection, download-id validation, and the download-store helpers. It does not create Datto sites or send customer mail.
